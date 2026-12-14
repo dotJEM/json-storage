@@ -19,7 +19,7 @@ namespace DotJEM.Json.Storage.Stress
 {
     class Program
     {
-        public static string ConnectionString => Environment.GetEnvironmentVariable("appveyor_sqlconnection") ?? "Data Source=.\\DEV;Initial Catalog=json;Integrated Security=True";
+        public static string ConnectionString => Environment.GetEnvironmentVariable("sqlconnection") ?? "Data Source=.\\DEV;Initial Catalog=json;Integrated Security=True";
 
         static void Main(string[] args)
         {
