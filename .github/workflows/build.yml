@@ -1,0 +1,83 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    permissions:
+      id-token: write
+      contents: read
+
+    env:
+      sqlconnection: 'Server=(localdb)\MSSQLLocalDB;Database=json;Integrated Security=True;TrustServerCertificate=True'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x.x
+
+      - name: Calculate Version Parameters
+        id: version
+        shell: bash
+        run: |
+          build=${{ github.run_number }}
+          template="$(cat ./VERSION)"
+          shortsha="$(git rev-parse --short "${{ github.sha }}")"
+          echo "template=$template" >> "$GITHUB_OUTPUT"
+          echo "shortsha=$shortsha" >> "$GITHUB_OUTPUT"
+          echo "semver=${template//build/$build}+sha.$shortsha" >> "$GITHUB_OUTPUT"
+          echo "msver=${template//build/$build}.0" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dependencies
+        run: dotnet restore DotJEM.Json.Storage.sln
+
+      - name: Build
+        run: >
+          dotnet build DotJEM.Json.Storage.sln --configuration Release --no-restore
+          /p:Version=${{ steps.version.outputs.semver }}
+          /p:PackageVersion=${{ steps.version.outputs.semver }}
+          /p:AssemblyVersion=${{ steps.version.outputs.msver }}
+          /p:FileVersion=${{ steps.version.outputs.msver }}
+
+      - name: Create test database
+        shell: pwsh
+        run: |
+          sqlcmd -S '(localdb)\MSSQLLocalDB' -Q "IF DB_ID(N'json') IS NULL CREATE DATABASE [json]"
+
+      - name: Test
+        run: dotnet test DotJEM.Json.Storage.sln --configuration Release --no-build --verbosity normal
+
+      - name: Package
+        run: >
+          dotnet pack DotJEM.Json.Storage/DotJEM.Json.Storage.csproj
+          --configuration Release --no-restore
+          /p:Version=${{ steps.version.outputs.semver }}
+          /p:PackageVersion=${{ steps.version.outputs.semver }}
+          /p:AssemblyVersion=${{ steps.version.outputs.msver }}
+          /p:FileVersion=${{ steps.version.outputs.msver }}
+
+      - name: NuGet login
+        if: github.event_name == 'push'
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push "**/*.nupkg"
+          --api-key "$env:NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate

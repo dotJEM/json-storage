@@ -1,5 +1,5 @@
-﻿$path = "$($env:appveyor_build_folder)"
-$instance = ".\SQL2017"
+$path = "$($env:GITHUB_WORKSPACE)"
+$instance = "(localdb)\MSSQLLocalDB"
 
 # create new empty json database for tests.
 $mdf = join-path $path "json.mdf"
