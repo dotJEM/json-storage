@@ -51,7 +51,9 @@ jobs:
       - name: Create test database
         shell: pwsh
         run: |
-          sqlcmd -S '(localdb)\MSSQLLocalDB' -Q "IF DB_ID(N'json') IS NULL CREATE DATABASE [json]"
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          sqlcmd -S '(localdb)\MSSQLLocalDB' -l 60 -b -Q "IF DB_ID(N'json') IS NULL CREATE DATABASE [json]"
 
       - name: Test
         run: dotnet test DotJEM.Json.Storage.sln --configuration Release --no-build --verbosity normal
